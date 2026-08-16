@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24小时
 
     # 数据库
+
     DATABASE_URL: str = "mysql+aiomysql://root:WJhilang&7@localhost:3306/device_system"
 
     # Redis

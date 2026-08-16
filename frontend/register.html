@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>注册 - 设备借用管理系统</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="auth-container">
+        <div class="auth-card">
+            <div class="auth-logo">
+                <h1>📚 设备借用管理系统</h1>
+                <p>注册新账号</p >
+            </div>
+            <form id="registerForm" class="auth-form">
+                <div class="form-group">
+                    <label for="username">用户名 *</label>
+                    <input type="text" id="username" placeholder="3-50个字符" required>
+                </div>
+                <div class="form-group">
+                    <label for="email">邮箱 *</label>
+                    <input type="email" id="email" placeholder="请输入邮箱" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">密码 *</label>
+                    <input type="password" id="password" placeholder="至少6位，含字母和数字" required>
+                </div>
+                <div class="form-group">
+                    <label for="fullName">真实姓名</label>
+                    <input type="text" id="fullName" placeholder="请输入真实姓名">
+                </div>
+                <div class="form-group">
+                    <label for="role">角色</label>
+                    <select id="role">
+                        <option value="student">学生</option>
+                        <option value="admin">管理员</option>
+                        <option value="repairer">维修人员</option>
+                    </select>
+                </div>
+                <div class="form-group" id="studentFields">
+                    <label for="studentId">学号</label>
+                    <input type="text" id="studentId" placeholder="请输入学号">
+                </div>
+                <div class="form-group" id="deptFields">
+                    <label for="department">院系</label>
+                    <input type="text" id="department" placeholder="请输入院系">
+                </div>
+                <div class="form-group">
+                    <label for="phone">手机号</label>
+                    <input type="tel" id="phone" placeholder="请输入手机号">
+                </div>
+                <div id="registerError" class="error-msg" style="display:none;"></div>
+                <button type="submit" class="btn btn-primary btn-full" id="registerBtn">注册</button>
+            </form>
+            <div class="auth-links">
+                <a href=" ">已有账号？去登录</a >
+            </div>
+        </div>
+    </div>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        document.getElementById('registerForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const userData = {
+                username: document.getElementById('username').value.trim(),
+                email: document.getElementById('email').value.trim(),
+                password: document.getElementById('password').value,
+                full_name: document.getElementById('fullName').value.trim(),
+                role: document.getElementById('role').value,
+                student_id: document.getElementById('studentId').value.trim(),
+                department: document.getElementById('department').value.trim(),
+                phone: document.getElementById('phone').value.trim()
+            };
+
+            const errorMsg = document.getElementById('registerError');
+            const registerBtn = document.getElementById('registerBtn');
+
+            // 基本验证
+            if (!userData.username || userData.username.length < 3) {
+                errorMsg.textContent = '用户名至少3个字符';
+                errorMsg.style.display = 'block';
+                return;
+            }
+            if (!userData.email || !userData.email.includes('@')) {
+                errorMsg.textContent = '请输入有效的邮箱地址';
+                errorMsg.style.display = 'block';
+                return;
+            }
+            if (!userData.password || userData.password.length < 6) {
+                errorMsg.textContent = '密码至少6位';
+                errorMsg.style.display = 'block';
+                return;
+            }
+
+            registerBtn.disabled = true;
+            registerBtn.textContent = '注册中...';
+            errorMsg.style.display = 'none';
+
+            const result = await register(userData);
+
+            if (result.success) {
+                alert('注册成功！请登录');
+                window.location.href = '/login.html';
+            } else {
+                errorMsg.textContent = result.message || '注册失败，请重试';
+                errorMsg.style.display = 'block';
+                registerBtn.disabled = false;
+                registerBtn.textContent = '注册';
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的借用 - 设备借用管理系统</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand"><span>📚</span> 设备借用系统</div>
+            <ul class="nav-menu">
+                <li><a href=" ">设备大厅</a ></li>
+                <li><a href="my-borrows.html" class="active">我的借用</a ></li>
+                <li id="adminNav" style="display:none;"><a href="dashboard.html">管理后台</a ></li>
+                <li class="nav-user">
+                    <span id="userName"></span>
+                    <button class="btn btn-sm btn-outline" onclick="logout()">退出</button>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <main>
+        <div class="container">
+            <div class="page-header">
+                <h1>我的借用记录</h1>
+                <div class="filter-tabs" id="statusTabs">
+                    <button class="tab-btn active" data-status="">全部</button>
+                    <button class="tab-btn" data-status="pending">待审核</button>
+                    <button class="tab-btn" data-status="approved">待取用</button>
+                    <button class="tab-btn" data-status="borrowed">使用中</button>
+                    <button class="tab-btn" data-status="return_pending">待确认归还</button>
+                    <button class="tab-btn" data-status="returned">已归还</button>
+                    <button class="tab-btn" data-status="rejected">已驳回</button>
+                </div>
+            </div>
+            <div class="table-container">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>设备名称</th>
+                            <th>状态</th>
+                            <th>借用时间</th>
+                            <th>预计归还</th>
+                            <th>实际归还</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="borrowList">
+                        <tr><td colspan="6" class="text-center">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="pagination" id="pagination"></div>
+        </div>
+    </main>
+
+    <!-- 归还弹窗 -->
+    <div class="modal" id="returnModal">
+        <div class="modal-content">
+            <span class="modal-close" onclick="closeModal('returnModal')">&times;</span>
+            <h2>归还设备</h2>
+            <div class="modal-body">
+                <p><strong>设备：</strong><span id="returnDeviceName"></span></p >
+                <form id="returnForm">
+                    <input type="hidden" id="returnBorrowId">
+                    <div class="form-group">
+                        <label>设备状态 *</label>
+                        <select id="returnCondition" required>
+                            <option value="normal">正常</option>
+                            <option value="damaged">损坏</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="damageFields" style="display:none;">
+                        <label for="damageDescription">损坏说明 *</label>
+                        <textarea id="damageDescription" rows="3" placeholder="请描述损坏情况"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full">确认归还</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/borrows.js"></script>
+    <script>
+        let currentPage = 1;
+        const pageSize = 10;
+        let statusFilter = '';
+
+        // 检查登录
+        checkAuth();
+
+        const user = getCurrentUser();
+        if (user) {
+            document.getElementById('userName').textContent = user.full_name || user.username;
+            if (user.role === 'admin') {
+                document.getElementById('adminNav').style.display = 'block';
+            }
+        }
+
+        // 状态Tab切换
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                statusFilter = this.dataset.status;
+                currentPage = 1;
+                loadBorrows();
+            });
+        });
+
+        // 加载借用记录
+        async function loadBorrows() {
+            try {
+                const result = await getMyBorrows(currentPage, pageSize);
+                if (result.code === 200) {
+                    const data = result.data;
+                    renderBorrowList(data.items, 'borrowList');
+                    renderPagination(data, 'pagination', loadBorrows);
+                } else {
+                    document.getElementById('borrowList').innerHTML =
+                        `<tr><td colspan="6" class="text-center">${result.msg}</td></tr>`;
+                }
+            } catch (error) {
+                console.error('加载借用记录失败:', error);
+                document.getElementById('borrowList').innerHTML =
+                    `<tr><td colspan="6" class="text-center">加载失败，请刷新重试</td></tr>`;
+            }
+        }
+
+        // 渲染借用列表
+        function renderBorrowList(borrows, containerId) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            if (!borrows || borrows.length === 0) {
+                container.innerHTML = `<tr><td colspan="6" class="text-center">暂无借用记录</td></tr>`;
+                return;
+            }
+
+            container.innerHTML = borrows.map(borrow => `
+                <tr>
+                    <td><a href="/device-detail.html?id=${borrow.device_id}">${borrow.device_name || borrow.device_id}</a ></td>
+                    <td><span class="status-badge status-${borrow.status}">${getStatusLabel(borrow.status)}</span></td>
+                    <td>${borrow.borrow_date ? formatDate(borrow.borrow_date) : '-'}</td>
+                    <td>${formatDate(borrow.expected_return_date)}</td>
+                    <td>${borrow.actual_return_date ? formatDate(borrow.actual_return_date) : '-'}</td>
+                    <td>
+                        ${borrow.status === 'approved' || borrow.status === 'borrowed' ?
+                            `<button class="btn btn-sm btn-primary" onclick="openReturnModal(${borrow.id}, '${borrow.device_name || borrow.device_id}')">归还</button>` :
+                            borrow.status === 'pending' ? '等待审核' :
+                            borrow.status === 'return_pending' ? '待确认' :
+                            '-'
+                        }
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // 打开归还弹窗
+        function openReturnModal(borrowId, deviceName) {
+            document.getElementById('returnBorrowId').value = borrowId;
+            document.getElementById('returnDeviceName').textContent = deviceName;
+            document.getElementById('returnCondition').value = 'normal';
+            document.getElementById('damageFields').style.display = 'none';
+            document.getElementById('returnModal').style.display = 'block';
+        }
+
+        // 归还条件切换
+        document.getElementById('returnCondition').addEventListener('change', function() {
+            document.getElementById('damageFields').style.display =
+                this.value === 'damaged' ? 'block' : 'none';
+        });
+
+        // 提交归还
+        document.getElementById('returnForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const borrowId = parseInt(document.getElementById('returnBorrowId').value);
+            const condition = document.getElementById('returnCondition').value;
+            const damageDescription = document.getElementById('damageDescription').value.trim();
+
+            if (condition === 'damaged' && !damageDescription) {
+                alert('请描述损坏情况');
+                return;
+            }
+
+            const result = await returnDevice(borrowId, condition, damageDescription, []);
+
+            if (result.code === 200) {
+                alert('✅ 归还成功！' + (result.data.repair_ticket_id ? '已自动生成维修工单' : ''));
+                closeModal('returnModal');
+                loadBorrows();
+            } else {
+                alert(result.msg || '归还失败，请重试');
+            }
+        });
+
+        // 关闭弹窗
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        };
+
+        // 初始化加载
+        loadBorrows();
+    </script>
+</body>
+</html>

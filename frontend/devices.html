@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>设备大厅 - 设备借用管理系统</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">
+                <span>📚</span>
+                <span>设备借用系统</span>
+            </div>
+            <ul class="nav-menu" id="navMenu">
+                <li><a href=" " class="active">设备大厅</a ></li>
+                <li><a href="my-borrows.html">我的借用</a ></li>
+                <li id="adminNav" style="display:none;">
+                    <a href="dashboard.html">管理后台</a >
+                </li>
+                <li id="repairNav" style="display:none;">
+                    <a href="my-tickets.html">我的工单</a >
+                </li>
+                <li class="nav-user">
+                    <span id="userName"></span>
+                    <button class="btn btn-sm btn-outline" onclick="logout()">退出</button>
+                </li>
+            </ul>
+            <button class="nav-toggle" id="navToggle">☰</button>
+        </div>
+    </nav>
+
+    <main>
+        <!-- 热门设备推荐 -->
+        <section class="section hot-section">
+            <div class="container">
+                <div class="section-header">
+                    <h2>🔥 热门设备</h2>
+                    <span class="section-subtitle">近期高频借用</span>
+                </div>
+                <div class="hot-devices" id="hotDevices">
+                    <!-- 由 JS 渲染 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- 设备搜索 -->
+        <section class="section search-section">
+            <div class="container">
+                <div class="search-bar">
+                    <div class="search-input-group">
+                        <input type="text" id="searchInput" placeholder="搜索设备名称、型号、描述..." class="search-input">
+                        <button onclick="searchDevices()" class="btn btn-primary">搜索</button>
+                    </div>
+                    <div class="filter-group">
+                        <select id="categoryFilter" class="filter-select">
+                            <option value="">全部分类</option>
+                            <option value="显示设备">显示设备</option>
+                            <option value="开发板">开发板</option>
+                            <option value="外设">外设</option>
+                            <option value="网络设备">网络设备</option>
+                            <option value="其他">其他</option>
+                        </select>
+                        <select id="statusFilter" class="filter-select">
+                            <option value="">全部状态</option>
+                            <option value="available">可借用</option>
+                            <option value="borrowed">已借出</option>
+                            <option value="damaged">已损坏</option>
+                            <option value="repairing">维修中</option>
+                        </select>
+                    </div>
+                </div>
+                <!-- 热门搜索词 -->
+                <div class="hot-keywords" id="hotKeywords">
+                    <span class="keywords-label">热门搜索：</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 设备瀑布流 -->
+        <section class="section device-section">
+            <div class="container">
+                <div class="device-masonry" id="deviceList">
+                    <!-- 由 JS 渲染，瀑布流布局 -->
+                </div>
+                <div class="loading-indicator" id="loadingIndicator" style="display:none;">
+                    <span>加载中...</span>
+                </div>
+                <div class="load-more" id="loadMoreBtn">
+                    <button class="btn btn-outline" onclick="loadMore()">加载更多</button>
+                </div>
+                <div class="no-more" id="noMore" style="display:none;">
+                    <p>— 已加载全部设备 —</p >
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 借用弹窗 -->
+    <div class="modal" id="borrowModal">
+        <div class="modal-content">
+            <span class="modal-close" onclick="closeModal('borrowModal')">&times;</span>
+            <h2>申请借用</h2>
+            <div class="modal-body">
+                <p><strong>设备：</strong><span id="borrowDeviceName"></span></p >
+                <form id="borrowForm">
+                    <input type="hidden" id="borrowDeviceId">
+                    <div class="form-group">
+                        <label for="returnDate">预计归还时间 *</label>
+                        <input type="datetime-local" id="returnDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="borrowPurpose">借用用途</label>
+                        <textarea id="borrowPurpose" rows="3" placeholder="请说明借用用途（选填）"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full">提交申请</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/devices.js"></script>
+    <script src="js/borrows.js"></script>
+    <script>
+        let currentPage = 1;
+        const pageSize = 9;
+        let isLoading = false;
+        let hasMore = true;
+        let searchKeyword = '';
+        let category = '';
+        let status = '';
+
+        // 检查登录
+        checkAuth();
+
+        // 显示用户信息
+        const user = getCurrentUser();
+        if (user) {
+            document.getElementById('userName').textContent = user.full_name || user.username;
+            if (user.role === 'admin') {
+                document.getElementById('adminNav').style.display = 'block';
+            }
+            if (user.role === 'repairer' || user.role === 'admin') {
+                document.getElementById('repairNav').style.display = 'block';
+            }
+        }
+
+        // 加载热门设备
+        async function loadHotDevices() {
+            try {
+                const result = await getHotDevices(6);
+                if (result.code === 200 && result.data) {
+                    const container = document.getElementById('hotDevices');
+                    container.innerHTML = result.data.map(device => `
+                        <div class="hot-card" onclick="viewDevice(${device.id})">
+                            < img src="${device.main_image_url || '/assets/images/default-device.png'}"
+                                 alt="${device.name}"
+                                 onerror="this.src='/assets/images/default-device.png'">
+                            <div class="hot-info">
+                                <h4>${device.name}</h4>
+                                <span class="hot-badge">🔥 ${device.total_borrow_count || 0}次借用</span>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            } catch (error) {
+                console.error('加载热门设备失败:', error);
+            }
+        }
+
+        // 加载热门搜索词
+        async function loadHotKeywords() {
+            try {
+                const result = await getHotKeywords(10);
+                if (result.code === 200 && result.data && result.data.length > 0) {
+                    const container = document.getElementById('hotKeywords');
+                    container.innerHTML = `<span class="keywords-label">热门搜索：</span>` +
+                        result.data.map(kw =>
+                            `<span class="keyword-tag" onclick="searchKeyword('${kw}')">${kw}</span>`
+                        ).join('');
+                }
+            } catch (error) {
+                console.error('加载热门搜索词失败:', error);
+            }
+        }
+
+        // 搜索关键词
+        function searchKeyword(keyword) {
+            document.getElementById('searchInput').value = keyword;
+            searchDevices();
+        }
+
+        // 搜索设备
+        function searchDevices() {
+            searchKeyword = document.getElementById('searchInput').value.trim();
+            category = document.getElementById('categoryFilter').value;
+            status = document.getElementById('statusFilter').value;
+            currentPage = 1;
+            hasMore = true;
+            document.getElementById('deviceList').innerHTML = '';
+            document.getElementById('noMore').style.display = 'none';
+            loadDevices();
+        }
+
+        // 加载设备列表（支持懒加载）
+        async function loadDevices() {
+            if (isLoading || !hasMore) return;
+
+            isLoading = true;
+            document.getElementById('loadingIndicator').style.display = 'block';
+            document.getElementById('loadMoreBtn').style.display = 'none';
+
+            try {
+                const result = await getDevices(currentPage, pageSize, searchKeyword, category, status);
+
+                if (result.code === 200) {
+                    const data = result.data;
+                    const container = document.getElementById('deviceList');
+
+                    if (data.items && data.items.length > 0) {
+                        // 瀑布流渲染
+                        const itemsHtml = data.items.map(device => `
+                            <div class="masonry-item device-card" data-id="${device.id}">
+                                <div class="card-image">
+                                    < img src="${device.main_image_url || '/assets/images/default-device.png'}"
+                                         alt="${device.name}"
+                                         loading="lazy"
+                                         onerror="this.src='/assets/images/default-device.png'">
+                                    <div class="card-badge status-${device.status}">${getStatusLabel(device.status)}</div>
+                                </div>
+                                <div class="card-body">
+                                    <h3 onclick="viewDevice(${device.id})">${device.name}</h3>
+                                    <p class="card-model">${device.model || '未知型号'}</p >
+                                    <p class="card-location">📍 ${device.location || '未指定位置'}</p >
+                                    <div class="card-footer">
+                                        <span class="card-count">📖 ${device.total_borrow_count || 0}次借用</span>
+                                        <button class="btn btn-sm ${device.status === 'available' ? 'btn-primary' : 'btn-disabled'}"
+                                                onclick="openBorrowModal(${device.id}, '${device.name}')"
+                                                ${device.status !== 'available' ? 'disabled' : ''}>
+                                            ${device.status === 'available' ? '申请借用' : getStatusLabel(device.status)}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('');
+
+                        container.innerHTML += itemsHtml;
+
+                        // 检查是否还有更多数据
+                        if (currentPage >= data.pages) {
+                            hasMore = false;
+                            document.getElementById('noMore').style.display = 'block';
+                            document.getElementById('loadMoreBtn').style.display = 'none';
+                        } else {
+                            document.getElementById('loadMoreBtn').style.display = 'block';
+                        }
+
+                        currentPage++;
+                    } else {
+                        if (currentPage === 1) {
+                            container.innerHTML = '<div class="empty-state"><p>暂无设备</p ></div>';
+                        }
+                        hasMore = false;
+                        document.getElementById('noMore').style.display = 'block';
+                        document.getElementById('loadMoreBtn').style.display = 'none';
+                    }
+                }
+            } catch (error) {
+                console.error('加载设备失败:', error);
+            } finally {
+                isLoading = false;
+                document.getElementById('loadingIndicator').style.display = 'none';
+            }
+        }
+
+        // 加载更多（懒加载）
+        function loadMore() {
+            loadDevices();
+        }
+
+        // 滚动懒加载
+        let scrollTimeout;
+        window.addEventListener('scroll', function() {
+            if (scrollTimeout) return;
+            scrollTimeout = setTimeout(() => {
+                const scrollPosition = window.scrollY + window.innerHeight;
+                const documentHeight = document.documentElement.scrollHeight;
+
+                if (scrollPosition >= documentHeight - 300) {
+                    if (!isLoading && hasMore) {
+                        loadMore();
+                    }
+                }
+                scrollTimeout = null;
+            }, 200);
+        });
+
+        // 打开借用弹窗
+        function openBorrowModal(deviceId, deviceName) {
+            document.getElementById('borrowDeviceId').value = deviceId;
+            document.getElementById('borrowDeviceName').textContent = deviceName;
+            document.getElementById('returnDate').value = getDefaultReturnDate();
+            document.getElementById('borrowModal').style.display = 'block';
+        }
+
+        // 查看设备详情（跳转）
+        function viewDevice(deviceId) {
+            window.location.href = `/device-detail.html?id=${deviceId}`;
+        }
+
+        // 关闭弹窗
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+
+        // 提交借用申请
+        document.getElementById('borrowForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const deviceId = parseInt(document.getElementById('borrowDeviceId').value);
+            const returnDate = document.getElementById('returnDate').value;
+            const purpose = document.getElementById('borrowPurpose').value.trim();
+
+            if (!returnDate) {
+                alert('请选择归还时间');
+                return;
+            }
+
+            const result = await applyBorrow(deviceId, returnDate, purpose);
+
+            if (result.code === 200) {
+                alert('✅ 申请已提交，请等待管理员审核！');
+                closeModal('borrowModal');
+                // 重置页面
+                currentPage = 1;
+                hasMore = true;
+                document.getElementById('deviceList').innerHTML = '';
+                document.getElementById('noMore').style.display = 'none';
+                loadDevices();
+            } else {
+                alert(result.msg || '申请失败，请重试');
+            }
+        });
+
+        // 点击弹窗外关闭
+        window.onclick = function(event) {
+            const modal = document.getElementById('borrowModal');
+            if (event.target === modal) {
+                closeModal('borrowModal');
+            }
+        };
+
+        // 初始化
+        loadHotDevices();
+        loadHotKeywords();
+        loadDevices();
+    </script>
+</body>
+</html>

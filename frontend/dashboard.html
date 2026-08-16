@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理后台 - 设备借用管理系统</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand"><span>📚</span> 管理后台</div>
+            <ul class="nav-menu">
+                <li><a href=" ">设备大厅</a ></li>
+                <li><a href="dashboard.html" class="active">仪表板</a ></li>
+                <li><a href="admin-devices.html">设备管理</a ></li>
+                <li><a href="admin-borrows.html">借用管理</a ></li>
+                <li><a href="admin-repairs.html">维修管理</a ></li>
+                <li class="nav-user">
+                    <span id="userName"></span>
+                    <button class="btn btn-sm btn-outline" onclick="logout()">退出</button>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <main>
+        <div class="container">
+            <div class="page-header">
+                <h1>📊 系统总览</h1>
+                <p>欢迎回来，<span id="adminName">管理员</span></p >
+            </div>
+
+            <!-- 统计卡片 -->
+            <div class="stats-grid" id="statsGrid">
+                <div class="stat-card">
+                    <div class="stat-icon">📦</div>
+                    <div class="stat-info">
+                        <span class="stat-value" id="statDevicesTotal">-</span>
+                        <span class="stat-label">设备总数</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">✅</div>
+                    <div class="stat-info">
+                        <span class="stat-value" id="statDevicesAvailable">-</span>
+                        <span class="stat-label">可借用</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">📤</div>
+                    <div class="stat-info">
+                        <span class="stat-value" id="statDevicesBorrowed">-</span>
+                        <span class="stat-label">已借出</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">🔧</div>
+                    <div class="stat-info">
+                        <span class="stat-value" id="statDevicesRepairing">-</span>
+                        <span class="stat-label">维修中</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">📋</div>
+                    <div class="stat-info">
+                        <span class="stat-value" id="statBorrowsPending">-</span>
+                        <span class="stat-label">待审核借用</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">🛠️</div>
+                    <div class="stat-info">
+                        <span class="stat-value" id="statRepairsPending">-</span>
+                        <span class="stat-label">待维修工单</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 快捷操作 -->
+            <div class="quick-actions">
+                <h3>快捷操作</h3>
+                <div class="action-grid">
+                    <a href="admin-devices.html" class="action-card">
+                        <span>➕</span>
+                        <span>添加设备</span>
+                    </a >
+                    <a href="admin-borrows.html?status=pending" class="action-card">
+                        <span>📋</span>
+                        <span>审核借用</span>
+                    </a >
+                    <a href="admin-repairs.html?status=pending" class="action-card">
+                        <span>🛠️</span>
+                        <span>分配维修</span>
+                    </a >
+                    <a href="admin-borrows.html?status=return_pending" class="action-card">
+                        <span>✅</span>
+                        <span>确认归还</span>
+                    </a >
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script>
+        // 检查登录和权限
+        checkAuth();
+
+        const user = getCurrentUser();
+        if (!user || user.role !== 'admin') {
+            alert('需要管理员权限');
+            window.location.href = '/devices.html';
+        }
+
+        document.getElementById('userName').textContent = user.full_name || user.username;
+        document.getElementById('adminName').textContent = user.full_name || user.username;
+
+        // 加载统计数据
+        async function loadStatistics() {
+            try {
+                const result = await get('/statistics/overview');
+                if (result.code === 200) {
+                    const data = result.data;
+                    document.getElementById('statDevicesTotal').textContent = data.devices.total || 0;
+                    document.getElementById('statDevicesAvailable').textContent = data.devices.available || 0;
+                    document.getElementById('statDevicesBorrowed').textContent = data.devices.borrowed || 0;
+                    document.getElementById('statDevicesRepairing').textContent = data.devices.repairing || 0;
+                    document.getElementById('statBorrowsPending').textContent = data.borrows.pending || 0;
+                    document.getElementById('statRepairsPending').textContent = data.repairs.pending || 0;
+                }
+            } catch (error) {
+                console.error('加载统计数据失败:', error);
+            }
+        }
+
+        loadStatistics();
+
+        // 自动刷新（每30秒）
+        setInterval(loadStatistics, 30000);
+    </script>
+</body>
+</html>

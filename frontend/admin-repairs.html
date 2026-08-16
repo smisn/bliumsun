@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>维修管理 - 管理员</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand"><span>📚</span> 管理后台</div>
+            <ul class="nav-menu">
+                <li><a href=" ">仪表板</a ></li>
+                <li><a href="admin-devices.html">设备管理</a ></li>
+                <li><a href="admin-borrows.html">借用管理</a ></li>
+                <li><a href="admin-repairs.html" class="active">维修管理</a ></li>
+                <li class="nav-user">
+                    <span id="userName"></span>
+                    <button class="btn btn-sm btn-outline" onclick="logout()">退出</button>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <main>
+        <div class="container">
+            <div class="page-header">
+                <h1>维修管理</h1>
+            </div>
+
+            <div class="filter-tabs" id="statusTabs">
+                <button class="tab-btn active" data-status="">全部</button>
+                <button class="tab-btn" data-status="pending">待分配</button>
+                <button class="tab-btn" data-status="repairing">维修中</button>
+                <button class="tab-btn" data-status="repaired">已维修</button>
+                <button class="tab-btn" data-status="unrepairable">无法维修</button>
+            </div>
+
+            <div class="table-container">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>工单ID</th>
+                            <th>设备</th>
+                            <th>维修人员</th>
+                            <th>状态</th>
+                            <th>优先级</th>
+                            <th>创建时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ticketList">
+                        <tr><td colspan="7" class="text-center">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="pagination" id="pagination"></div>
+        </div>
+    </main>
+
+    <!-- 分配维修人员弹窗 -->
+    <div class="modal" id="assignModal">
+        <div class="modal-content">
+            <span class="modal-close" onclick="closeModal('assignModal')">&times;</span>
+            <h2>分配维修人员</h2>
+            <div class="modal-body">
+                <p><strong>工单 ID：</strong><span id="assignTicketId"></span></p >
+                <p><strong>设备：</strong><span id="assignDeviceName"></span></p >
+                <form id="assignForm">
+                    <input type="hidden" id="assignTicketIdInput">
+                    <div class="form-group">
+                        <label for="repairerSelect">选择维修人员 *</label>
+                        <select id="repairerSelect" required>
+                            <option value="">请选择...</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full">确认分配</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 确认维修完成弹窗 -->
+    <div class="modal" id="confirmModal">
+        <div class="modal-content">
+            <span class="modal-close" onclick="closeModal('confirmModal')">&times;</span>
+            <h2>确认维修完成</h2>
+            <div class="modal-body">
+                <p><strong>工单 ID：</strong><span id="confirmTicketId"></span></p >
+                <p><strong>设备：</strong><span id="confirmDeviceName"></span></p >
+                <p><strong>维修结果：</strong><span id="confirmResult"></span></p >
+                <div class="form-group">
+                    <button onclick="confirmRepairComplete()" class="btn btn-primary btn-full">确认维修完成</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/repairs.js"></script>
+    <script>
+        let currentPage = 1;
+        const pageSize = 10;
+        let statusFilter = '';
+        let repairers = [];
+
+        // 检查登录和权限
+        checkAuth();
+        const user = getCurrentUser();
+        if (!user || user.role !== 'admin') {
+            alert('需要管理员权限');
+            window.location.href = '/devices.html';
+        }
+        document.getElementById('userName').textContent = user.full_name || user.username;
+
+        // URL参数状态过滤
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlStatus = urlParams.get('status');
+        if (urlStatus) {
+            statusFilter = urlStatus;
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.status === urlStatus);
+            });
+        }
+
+        // 状态Tab切换
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                statusFilter = this.dataset.status;
+                currentPage = 1;
+                loadTickets();
+            });
+        });
+
+        // 加载维修人员列表
+        async function loadRepairers() {
+            try {
+                // 获取所有维修人员（这里简化，实际应该调用用户列表接口）
+                const result = await get('/users?role=repairer');
+                if (result.code === 200) {
+                    repairers = result.data.items || [];
+                    const select = document.getElementById('repairerSelect');
+                    repairers.forEach(r => {
+                        const opt = document.createElement('option');
+                        opt.value = r.id;
+                        opt.textContent = r.full_name || r.username;
+                        select.appendChild(opt);
+                    });
+                }
+            } catch (error) {
+                console.error('加载维修人员失败:', error);
+            }
+        }
+
+        // 加载工单列表
+        async function loadTickets() {
+            try {
+                const result = await getAllTickets(currentPage, pageSize, statusFilter);
+                if (result.code === 200) {
+                    const data = result.data;
+                    renderTicketList(data.items);
+                    renderPagination(data, 'pagination', loadTickets);
+                }
+            } catch (error) {
+                console.error('加载工单失败:', error);
+            }
+        }
+
+        function renderTicketList(tickets) {
+            const container = document.getElementById('ticketList');
+            if (!tickets || tickets.length === 0) {
+                container.innerHTML = `<tr><td colspan="7" class="text-center">暂无工单</td></tr>`;
+                return;
+            }
+            container.innerHTML = tickets.map(t => `
+                <tr>
+                    <td>${t.id}</td>
+                    <td>${t.device_name || t.device_id}</td>
+                    <td>${t.repairer_name || '未分配'}</td>
+                    <td><span class="status-badge status-${t.status}">${getStatusLabel(t.status)}</span></td>
+                    <td><span class="priority-${t.priority}">${t.priority || 'medium'}</span></td>
+                    <td>${formatDate(t.created_at)}</td>
+                    <td>
+                        ${t.status === 'pending' ?
+                            `<button class="btn btn-sm btn-primary" onclick="openAssignModal(${t.id}, '${t.device_name}')">分配</button>` :
+                        t.status === 'repaired' ?
+                            `<button class="btn btn-sm btn-primary" onclick="openConfirmModal(${t.id}, '${t.device_name}', '${t.repair_result || '已完成'}')">确认完成</button>` :
+                        '-'
+                        }
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // 打开分配弹窗
+        function openAssignModal(ticketId, deviceName) {
+            document.getElementById('assignTicketId').textContent = ticketId;
+            document.getElementById('assignDeviceName').textContent = deviceName;
+            document.getElementById('assignTicketIdInput').value = ticketId;
+            document.getElementById('repairerSelect').value = '';
+            document.getElementById('assignModal').style.display = 'block';
+        }
+
+        // 提交分配
+        document.getElementById('assignForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const ticketId = parseInt(document.getElementById('assignTicketIdInput').value);
+            const repairerId = parseInt(document.getElementById('repairerSelect').value);
+
+            if (!repairerId) {
+                alert('请选择维修人员');
+                return;
+            }
+
+            const result = await assignRepairer(ticketId, repairerId);
+            if (result.code === 200) {
+                alert('✅ 分配成功');
+                closeModal('assignModal');
+                loadTickets();
+            } else {
+                alert(result.msg || '分配失败');
+            }
+        });
+
+        // 打开确认完成弹窗
+        function openConfirmModal(ticketId, deviceName, result) {
+            document.getElementById('confirmTicketId').textContent = ticketId;
+            document.getElementById('confirmDeviceName').textContent = deviceName;
+            document.getElementById('confirmResult').textContent = result || '已完成';
+            document.getElementById('confirmModal').style.display = 'block';
+            // 存储当前工单ID用于确认操作
+            document.getElementById('confirmModal').dataset.ticketId = ticketId;
+        }
+
+        // 确认维修完成
+        async function confirmRepairComplete() {
+            const ticketId = parseInt(document.getElementById('confirmModal').dataset.ticketId);
+            const result = await confirmRepair(ticketId);
+            if (result.code === 200) {
+                alert('✅ 维修确认完成，设备已恢复可用');
+                closeModal('confirmModal');
+                loadTickets();
+            } else {
+                alert(result.msg || '操作失败');
+            }
+        }
+
+        // 关闭弹窗
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        };
+
+        // 初始化
+        loadRepairers();
+        loadTickets();
+    </script>
+</body>
+</html>

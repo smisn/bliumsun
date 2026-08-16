@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>设备详情 - 设备借用管理系统</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand"><span>📚</span> 设备借用系统</div>
+            <ul class="nav-menu">
+                <li><a href=" ">设备大厅</a ></li>
+                <li><a href="my-borrows.html">我的借用</a ></li>
+                <li id="adminNav" style="display:none;"><a href="dashboard.html">管理后台</a ></li>
+                <li class="nav-user">
+                    <span id="userName"></span>
+                    <button class="btn btn-sm btn-outline" onclick="logout()">退出</button>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <main>
+        <div class="container">
+            <div class="detail-layout">
+                <!-- 图片轮播 -->
+                <div class="detail-gallery">
+                    <div class="gallery-main">
+                        < img id="mainImage" src="/assets/images/default-device.png" alt="设备主图">
+                    </div>
+                    <div class="gallery-thumbs" id="galleryThumbs">
+                        <!-- 缩略图由 JS 渲染 -->
+                    </div>
+                </div>
+
+                <!-- 设备信息 -->
+                <div class="detail-info">
+                    <h1 id="deviceName">加载中...</h1>
+                    <div class="detail-status">
+                        <span class="status-badge" id="deviceStatus">-</span>
+                        <span class="device-id">#<span id="deviceId">-</span></span>
+                    </div>
+
+                    <div class="detail-meta">
+                        <p><strong>型号：</strong><span id="deviceModel">-</span></p >
+                        <p><strong>分类：</strong><span id="deviceCategory">-</span></p >
+                        <p><strong>位置：</strong><span id="deviceLocation">-</span></p >
+                        <p><strong>借用次数：</strong><span id="deviceCount">0</span> 次</p >
+                        <p><strong>序列号：</strong><span id="deviceSerial">-</span></p >
+                        <p><strong>描述：</strong><span id="deviceDescription">-</span></p >
+                    </div>
+
+                    <div class="detail-actions">
+                        <button id="borrowBtn" class="btn btn-primary btn-lg" onclick="openBorrowModal()">
+                            申请借用
+                        </button>
+                        <button class="btn btn-outline" onclick="history.back()">返回</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 评价区 -->
+            <div class="detail-comments">
+                <h3>💬 用户评价</h3>
+                <div class="comment-form">
+                    <textarea id="commentContent" rows="3" placeholder="分享你的使用体验..."></textarea>
+                    <div class="comment-rating">
+                        <span>评分：</span>
+                        <span class="stars" id="ratingStars" data-value="5">
+                            ★★★★★
+                        </span>
+                    </div>
+                    <button class="btn btn-primary" onclick="submitComment()">发布评价</button>
+                </div>
+                <div class="comment-list" id="commentList">
+                    <!-- 由 JS 渲染 -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 借用弹窗 -->
+    <div class="modal" id="borrowModal">
+        <div class="modal-content">
+            <span class="modal-close" onclick="closeModal('borrowModal')">&times;</span>
+            <h2>申请借用</h2>
+            <div class="modal-body">
+                <p><strong>设备：</strong><span id="borrowDeviceName"></span></p >
+                <form id="borrowForm">
+                    <input type="hidden" id="borrowDeviceId">
+                    <div class="form-group">
+                        <label for="returnDate">预计归还时间 *</label>
+                        <input type="datetime-local" id="returnDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="borrowPurpose">借用用途</label>
+                        <textarea id="borrowPurpose" rows="3" placeholder="请说明借用用途"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full">提交申请</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 图片放大预览 -->
+    <div class="modal" id="imagePreview">
+        <div class="modal-content modal-lg">
+            <span class="modal-close" onclick="closeModal('imagePreview')">&times;</span>
+            < img id="previewImage" src="" alt="预览" style="width:100%;">
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/devices.js"></script>
+    <script src="js/borrows.js"></script>
+    <script src="js/comments.js"></script>
+    <script>
+        let deviceId = null;
+        let deviceData = null;
+        let currentUser = null;
+
+        // 获取URL参数
+        function getUrlParam(name) {
+            const params = new URLSearchParams(window.location.search);
+            return params.get(name);
+        }
+
+        // 检查登录
+        checkAuth();
+
+        currentUser = getCurrentUser();
+        if (currentUser) {
+            document.getElementById('userName').textContent = currentUser.full_name || currentUser.username;
+            if (currentUser.role === 'admin') {
+                document.getElementById('adminNav').style.display = 'block';
+            }
+        }
+
+        deviceId = parseInt(getUrlParam('id'));
+        if (!deviceId) {
+            alert('设备ID无效');
+            window.location.href = '/devices.html';
+        }
+
+        // 加载设备详情
+        async function loadDeviceDetail() {
+            try {
+                const result = await getDeviceDetail(deviceId);
+                if (result.code === 200) {
+                    deviceData = result.data;
+                    renderDeviceDetail(deviceData);
+                    loadComments(deviceId);
+                } else {
+                    alert(result.msg || '加载设备详情失败');
+                    window.location.href = '/devices.html';
+                }
+            } catch (error) {
+                console.error('加载设备详情失败:', error);
+            }
+        }
+
+        // 渲染设备详情
+        function renderDeviceDetail(device) {
+            document.getElementById('deviceName').textContent = device.name;
+            document.getElementById('deviceId').textContent = device.id;
+            document.getElementById('deviceStatus').textContent = getStatusLabel(device.status);
+            document.getElementById('deviceStatus').className = 'status-badge status-' + device.status;
+            document.getElementById('deviceModel').textContent = device.model || '未知';
+            document.getElementById('deviceCategory').textContent = device.category || '未分类';
+            document.getElementById('deviceLocation').textContent = device.location || '未指定';
+            document.getElementById('deviceCount').textContent = device.total_borrow_count || 0;
+            document.getElementById('deviceSerial').textContent = device.serial_number || '无';
+            document.getElementById('deviceDescription').textContent = device.description || '暂无描述';
+
+            // 主图
+            const mainImage = document.getElementById('mainImage');
+            mainImage.src = device.main_image_url || '/assets/images/default-device.png';
+            mainImage.onerror = function() { this.src = '/assets/images/default-device.png'; };
+
+            // 缩略图
+            const thumbsContainer = document.getElementById('galleryThumbs');
+            const images = device.images || [];
+            if (images.length > 0) {
+                thumbsContainer.innerHTML = images.map(img => `
+                    < img src="${img.image_url}"
+                         onclick="changeMainImage('${img.image_url}')"
+                         class="${img.is_main ? 'active' : ''}"
+                         onerror="this.style.display='none'">
+                `).join('');
+            } else {
+                thumbsContainer.innerHTML = `
+                    < img src="/assets/images/default-device.png" class="active">
+                `;
+            }
+
+            // 借用按钮
+            const borrowBtn = document.getElementById('borrowBtn');
+            if (device.status === 'available') {
+                borrowBtn.disabled = false;
+                borrowBtn.textContent = '申请借用';
+            } else {
+                borrowBtn.disabled = true;
+                borrowBtn.textContent = `不可借用 (${getStatusLabel(device.status)})`;
+            }
+
+            // 借用弹窗设备名
+            document.getElementById('borrowDeviceName').textContent = device.name;
+            document.getElementById('borrowDeviceId').value = device.id;
+        }
+
+        // 切换主图
+        function changeMainImage(url) {
+            document.getElementById('mainImage').src = url;
+            document.querySelectorAll('.gallery-thumbs img').forEach(img => {
+                img.classList.toggle('active', img.src === url);
+            });
+        }
+
+        // 打开图片预览
+        function previewImage(url) {
+            document.getElementById('previewImage').src = url;
+            document.getElementById('imagePreview').style.display = 'block';
+        }
+
+        // 主图点击预览
+        document.getElementById('mainImage').addEventListener('click', function() {
+            previewImage(this.src);
+        });
+
+        // 打开借用弹窗
+        function openBorrowModal() {
+            if (deviceData.status !== 'available') {
+                alert('该设备当前不可借用');
+                return;
+            }
+            document.getElementById('returnDate').value = getDefaultReturnDate();
+            document.getElementById('borrowModal').style.display = 'block';
+        }
+
+        // 关闭弹窗
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+
+        // 提交借用申请
+        document.getElementById('borrowForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const deviceId = parseInt(document.getElementById('borrowDeviceId').value);
+            const returnDate = document.getElementById('returnDate').value;
+            const purpose = document.getElementById('borrowPurpose').value.trim();
+
+            if (!returnDate) {
+                alert('请选择归还时间');
+                return;
+            }
+
+            const result = await applyBorrow(deviceId, returnDate, purpose);
+
+            if (result.code === 200) {
+                alert('✅ 申请已提交，请等待审核！');
+                closeModal('borrowModal');
+                loadDeviceDetail();
+            } else {
+                alert(result.msg || '申请失败，请重试');
+            }
+        });
+
+        // 提交评价
+        async function submitComment() {
+            const content = document.getElementById('commentContent').value.trim();
+            if (!content) {
+                alert('请输入评价内容');
+                return;
+            }
+
+            const starsEl = document.getElementById('ratingStars');
+            const rating = parseInt(starsEl.dataset.value) || 5;
+
+            const result = await createComment({
+                device_id: deviceId,
+                content: content,
+                rating: rating
+            });
+
+            if (result.code === 200) {
+                alert('评价发布成功！');
+                document.getElementById('commentContent').value = '';
+                loadComments(deviceId);
+            } else {
+                alert(result.msg || '发布失败');
+            }
+        }
+
+        // 加载评价列表
+        async function loadComments(deviceId) {
+            try {
+                const result = await getDeviceComments(deviceId);
+                if (result.code === 200) {
+                    const container = document.getElementById('commentList');
+                    const comments = result.data.items || [];
+
+                    if (comments.length === 0) {
+                        container.innerHTML = '<p class="empty-text">暂无评价，快来分享你的使用体验吧！</p >';
+                        return;
+                    }
+
+                    container.innerHTML = comments.map(comment => `
+                        <div class="comment-item">
+                            <div class="comment-header">
+                                <strong>${comment.is_anonymous ? '匿名用户' : (comment.username || '用户')}</strong>
+                                <span class="comment-rating">${'★'.repeat(comment.rating)}${'☆'.repeat(5 - comment.rating)}</span>
+                                <span class="comment-time">${formatDate(comment.created_at)}</span>
+                            </div>
+                            <div class="comment-body">${escapeHtml(comment.content)}</div>
+                            <div class="comment-actions">
+                                <button class="btn btn-sm btn-outline" onclick="replyComment(${comment.id})">回复</button>
+                            </div>
+                            <div class="comment-replies" id="replies_${comment.id}">
+                                <!-- 回复由 JS 渲染 -->
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            } catch (error) {
+                console.error('加载评价失败:', error);
+            }
+        }
+
+        // 初始化
+        loadDeviceDetail();
+
+        // 点击弹窗外关闭
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        };
+    </script>
+</body>
+</html>

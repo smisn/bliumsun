@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>设备管理 - 管理员</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand"><span>📚</span> 管理后台</div>
+            <ul class="nav-menu">
+                <li><a href=" ">仪表板</a ></li>
+                <li><a href="admin-devices.html" class="active">设备管理</a ></li>
+                <li><a href="admin-borrows.html">借用管理</a ></li>
+                <li><a href="admin-repairs.html">维修管理</a ></li>
+                <li class="nav-user">
+                    <span id="userName"></span>
+                    <button class="btn btn-sm btn-outline" onclick="logout()">退出</button>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <main>
+        <div class="container">
+            <div class="page-header">
+                <h1>设备管理</h1>
+                <button class="btn btn-primary" onclick="openCreateModal()">➕ 添加设备</button>
+            </div>
+
+            <div class="search-bar">
+                <input type="text" id="searchInput" placeholder="搜索设备...">
+                <select id="categoryFilter">
+                    <option value="">全部分类</option>
+                    <option value="显示设备">显示设备</option>
+                    <option value="开发板">开发板</option>
+                    <option value="外设">外设</option>
+                </select>
+                <select id="statusFilter">
+                    <option value="">全部状态</option>
+                    <option value="available">可借用</option>
+                    <option value="borrowed">已借出</option>
+                    <option value="damaged">已损坏</option>
+                    <option value="repairing">维修中</option>
+                    <option value="offline">已下架</option>
+                </select>
+                <button onclick="searchDevices()" class="btn btn-primary">搜索</button>
+            </div>
+
+            <div class="table-container">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>设备名称</th>
+                            <th>分类</th>
+                            <th>状态</th>
+                            <th>位置</th>
+                            <th>借用次数</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="deviceList">
+                        <tr><td colspan="7" class="text-center">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="pagination" id="pagination"></div>
+        </div>
+    </main>
+
+    <!-- 创建设备弹窗 -->
+    <div class="modal" id="createModal">
+        <div class="modal-content modal-lg">
+            <span class="modal-close" onclick="closeModal('createModal')">&times;</span>
+            <h2>添加新设备</h2>
+            <form id="createForm">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>设备名称 *</label>
+                        <input type="text" id="cName" required>
+                    </div>
+                    <div class="form-group">
+                        <label>型号</label>
+                        <input type="text" id="cModel">
+                    </div>
+                    <div class="form-group">
+                        <label>分类</label>
+                        <select id="cCategory">
+                            <option value="显示设备">显示设备</option>
+                            <option value="开发板">开发板</option>
+                            <option value="外设">外设</option>
+                            <option value="网络设备">网络设备</option>
+                            <option value="其他">其他</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>序列号</label>
+                        <input type="text" id="cSerial">
+                    </div>
+                    <div class="form-group">
+                        <label>位置</label>
+                        <input type="text" id="cLocation" placeholder="如: A101教室">
+                    </div>
+                    <div class="form-group full-width">
+                        <label>描述</label>
+                        <textarea id="cDescription" rows="3"></textarea>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">创建设备</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 编辑设备弹窗 -->
+    <div class="modal" id="editModal">
+        <div class="modal-content modal-lg">
+            <span class="modal-close" onclick="closeModal('editModal')">&times;</span>
+            <h2>编辑设备</h2>
+            <form id="editForm">
+                <input type="hidden" id="eDeviceId">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>设备名称</label>
+                        <input type="text" id="eName">
+                    </div>
+                    <div class="form-group">
+                        <label>型号</label>
+                        <input type="text" id="eModel">
+                    </div>
+                    <div class="form-group">
+                        <label>分类</label>
+                        <select id="eCategory">
+                            <option value="显示设备">显示设备</option>
+                            <option value="开发板">开发板</option>
+                            <option value="外设">外设</option>
+                            <option value="网络设备">网络设备</option>
+                            <option value="其他">其他</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>状态</label>
+                        <select id="eStatus">
+                            <option value="available">可借用</option>
+                            <option value="borrowed">已借出</option>
+                            <option value="damaged">已损坏</option>
+                            <option value="repairing">维修中</option>
+                            <option value="offline">已下架</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>位置</label>
+                        <input type="text" id="eLocation">
+                    </div>
+                    <div class="form-group full-width">
+                        <label>描述</label>
+                        <textarea id="eDescription" rows="3"></textarea>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">保存修改</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/devices.js"></script>
+    <script>
+        let currentPage = 1;
+        const pageSize = 10;
+        let searchKeyword = '';
+        let category = '';
+        let status = '';
+
+        // 检查登录和权限
+        checkAuth();
+        const user = getCurrentUser();
+        if (!user || user.role !== 'admin') {
+            alert('需要管理员权限');
+            window.location.href = '/devices.html';
+        }
+        document.getElementById('userName').textContent = user.full_name || user.username;
+
+        // 加载设备列表
+        async function loadDevices() {
+            try {
+                const result = await getDevices(currentPage, pageSize, searchKeyword, category, status);
+                if (result.code === 200) {
+                    const data = result.data;
+                    renderAdminDeviceList(data.items);
+                    renderPagination(data, 'pagination', loadDevices);
+                }
+            } catch (error) {
+                console.error('加载设备失败:', error);
+            }
+        }
+
+        function renderAdminDeviceList(devices) {
+            const container = document.getElementById('deviceList');
+            if (!devices || devices.length === 0) {
+                container.innerHTML = `<tr><td colspan="7" class="text-center">暂无设备</td></tr>`;
+                return;
+            }
+            container.innerHTML = devices.map(d => `
+                <tr>
+                    <td>${d.id}</td>
+                    <td><a href="/device-detail.html?id=${d.id}">${d.name}</a ></td>
+                    <td>${d.category || '-'}</td>
+                    <td><span class="status-badge status-${d.status}">${getStatusLabel(d.status)}</span></td>
+                    <td>${d.location || '-'}</td>
+                    <td>${d.total_borrow_count || 0}</td>
+                    <td>
+                        <button class="btn btn-sm btn-primary" onclick="openEditModal(${d.id})">编辑</button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteDevice(${d.id})">下架</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // 搜索
+        function searchDevices() {
+            searchKeyword = document.getElementById('searchInput').value.trim();
+            category = document.getElementById('categoryFilter').value;
+            status = document.getElementById('statusFilter').value;
+            currentPage = 1;
+            loadDevices();
+        }
+
+        // 打开创建设备弹窗
+        function openCreateModal() {
+            document.getElementById('createForm').reset();
+            document.getElementById('createModal').style.display = 'block';
+        }
+
+        // 创建设备
+        document.getElementById('createForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const data = {
+                name: document.getElementById('cName').value.trim(),
+                model: document.getElementById('cModel').value.trim(),
+                category: document.getElementById('cCategory').value,
+                serial_number: document.getElementById('cSerial').value.trim(),
+                location: document.getElementById('cLocation').value.trim(),
+                description: document.getElementById('cDescription').value.trim()
+            };
+            if (!data.name) { alert('请输入设备名称'); return; }
+
+            const result = await createDevice(data);
+            if (result.code === 200) {
+                alert('✅ 设备创建成功');
+                closeModal('createModal');
+                loadDevices();
+            } else {
+                alert(result.msg || '创建失败');
+            }
+        });
+
+        // 打开编辑弹窗
+        async function openEditModal(deviceId) {
+            const result = await getDeviceDetail(deviceId);
+            if (result.code === 200) {
+                const d = result.data;
+                document.getElementById('eDeviceId').value = d.id;
+                document.getElementById('eName').value = d.name;
+                document.getElementById('eModel').value = d.model || '';
+                document.getElementById('eCategory').value = d.category || '其他';
+                document.getElementById('eStatus').value = d.status;
+                document.getElementById('eLocation').value = d.location || '';
+                document.getElementById('eDescription').value = d.description || '';
+                document.getElementById('editModal').style.display = 'block';
+            }
+        }
+
+        // 更新设备
+        document.getElementById('editForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const id = parseInt(document.getElementById('eDeviceId').value);
+            const data = {
+                name: document.getElementById('eName').value.trim(),
+                model: document.getElementById('eModel').value.trim(),
+                category: document.getElementById('eCategory').value,
+                status: document.getElementById('eStatus').value,
+                location: document.getElementById('eLocation').value.trim(),
+                description: document.getElementById('eDescription').value.trim()
+            };
+            if (!data.name) { alert('请输入设备名称'); return; }
+
+            const result = await updateDevice(id, data);
+            if (result.code === 200) {
+                alert('✅ 设备更新成功');
+                closeModal('editModal');
+                loadDevices();
+            } else {
+                alert(result.msg || '更新失败');
+            }
+        });
+
+        // 下架设备
+        async function deleteDevice(deviceId) {
+            if (!confirm('确定要下架该设备吗？')) return;
+            const result = await deleteDevice(deviceId);
+            if (result.code === 200) {
+                alert('✅ 设备已下架');
+                loadDevices();
+            } else {
+                alert(result.msg || '操作失败');
+            }
+        }
+
+        // 关闭弹窗
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        };
+
+        // 初始化
+        loadDevices();
+    </script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>借用管理 - 管理员</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand"><span>📚</span> 管理后台</div>
+            <ul class="nav-menu">
+                <li><a href=" ">仪表板</a ></li>
+                <li><a href="admin-devices.html">设备管理</a ></li>
+                <li><a href="admin-borrows.html" class="active">借用管理</a ></li>
+                <li><a href="admin-repairs.html">维修管理</a ></li>
+                <li class="nav-user">
+                    <span id="userName"></span>
+                    <button class="btn btn-sm btn-outline" onclick="logout()">退出</button>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <main>
+        <div class="container">
+            <div class="page-header">
+                <h1>借用管理</h1>
+            </div>
+
+            <div class="filter-tabs" id="statusTabs">
+                <button class="tab-btn active" data-status="">全部</button>
+                <button class="tab-btn" data-status="pending">待审核</button>
+                <button class="tab-btn" data-status="approved">已批准</button>
+                <button class="tab-btn" data-status="borrowed">使用中</button>
+                <button class="tab-btn" data-status="return_pending">待确认归还</button>
+                <button class="tab-btn" data-status="returned">已归还</button>
+                <button class="tab-btn" data-status="rejected">已驳回</button>
+            </div>
+
+            <div class="table-container">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>设备</th>
+                            <th>借用人</th>
+                            <th>状态</th>
+                            <th>预计归还</th>
+                            <th>申请时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="borrowList">
+                        <tr><td colspan="6" class="text-center">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="pagination" id="pagination"></div>
+        </div>
+    </main>
+
+    <!-- 审核弹窗 -->
+    <div class="modal" id="approveModal">
+        <div class="modal-content">
+            <span class="modal-close" onclick="closeModal('approveModal')">&times;</span>
+            <h2>审核借用申请</h2>
+            <div class="modal-body">
+                <p><strong>设备：</strong><span id="approveDeviceName"></span></p >
+                <p><strong>借用人：</strong><span id="approveUserName"></span></p >
+                <p><strong>预计归还：</strong><span id="approveReturnDate"></span></p >
+                <p><strong>用途：</strong><span id="approvePurpose"></span></p >
+                <form id="approveForm">
+                    <input type="hidden" id="approveBorrowId">
+                    <div class="form-group">
+                        <label>审核结果 *</label>
+                        <select id="approveResult" required>
+                            <option value="true">通过</option>
+                            <option value="false">驳回</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="rejectReasonGroup" style="display:none;">
+                        <label for="rejectReason">驳回原因 *</label>
+                        <input type="text" id="rejectReason" placeholder="请填写驳回原因">
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full">提交审核</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/borrows.js"></script>
+    <script>
+        let currentPage = 1;
+        const pageSize = 10;
+        let statusFilter = '';
+
+        // 检查登录和权限
+        checkAuth();
+        const user = getCurrentUser();
+        if (!user || user.role !== 'admin') {
+            alert('需要管理员权限');
+            window.location.href = '/devices.html';
+        }
+        document.getElementById('userName').textContent = user.full_name || user.username;
+
+        // URL参数状态过滤
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlStatus = urlParams.get('status');
+        if (urlStatus) {
+            statusFilter = urlStatus;
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.status === urlStatus);
+            });
+        }
+
+        // 状态Tab切换
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                statusFilter = this.dataset.status;
+                currentPage = 1;
+                loadBorrows();
+            });
+        });
+
+        // 加载借用列表
+        async function loadBorrows() {
+            try {
+                const result = await getAllBorrows(currentPage, pageSize, statusFilter);
+                if (result.code === 200) {
+                    const data = result.data;
+                    renderAdminBorrowList(data.items);
+                    renderPagination(data, 'pagination', loadBorrows);
+                }
+            } catch (error) {
+                console.error('加载借用记录失败:', error);
+            }
+        }
+
+        function renderAdminBorrowList(borrows) {
+            const container = document.getElementById('borrowList');
+            if (!borrows || borrows.length === 0) {
+                container.innerHTML = `<tr><td colspan="6" class="text-center">暂无借用记录</td></tr>`;
+                return;
+            }
+            container.innerHTML = borrows.map(b => `
+                <tr>
+                    <td>${b.device_name || b.device_id}</td>
+                    <td>${b.username || b.user_id}</td>
+                    <td><span class="status-badge status-${b.status}">${getStatusLabel(b.status)}</span></td>
+                    <td>${formatDate(b.expected_return_date)}</td>
+                    <td>${formatDate(b.created_at)}</td>
+                    <td>
+                        ${b.status === 'pending' ?
+                            `<button class="btn btn-sm btn-primary" onclick="openApproveModal(${b.id}, '${b.device_name}', '${b.username}', '${b.expected_return_date}', '${b.purpose || ''}')">审核</button>` :
+                        b.status === 'return_pending' ?
+                            `<button class="btn btn-sm btn-primary" onclick="confirmReturn(${b.id})">确认归还</button>` :
+                        '-'
+                        }
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // 打开审核弹窗
+        function openApproveModal(id, deviceName, userName, returnDate, purpose) {
+            document.getElementById('approveBorrowId').value = id;
+            document.getElementById('approveDeviceName').textContent = deviceName;
+            document.getElementById('approveUserName').textContent = userName;
+            document.getElementById('approveReturnDate').textContent = formatDate(returnDate);
+            document.getElementById('approvePurpose').textContent = purpose || '未填写';
+            document.getElementById('approveResult').value = 'true';
+            document.getElementById('rejectReasonGroup').style.display = 'none';
+            document.getElementById('approveModal').style.display = 'block';
+        }
+
+        // 审核结果切换
+        document.getElementById('approveResult').addEventListener('change', function() {
+            document.getElementById('rejectReasonGroup').style.display =
+                this.value === 'false' ? 'block' : 'none';
+        });
+
+        // 提交审核
+        document.getElementById('approveForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const id = parseInt(document.getElementById('approveBorrowId').value);
+            const approved = document.getElementById('approveResult').value === 'true';
+            const rejectReason = document.getElementById('rejectReason').value.trim();
+
+            if (!approved && !rejectReason) {
+                alert('请填写驳回原因');
+                return;
+            }
+
+            const result = await approveBorrow(id, approved, rejectReason);
+            if (result.code === 200) {
+                alert('✅ 审核完成');
+                closeModal('approveModal');
+                loadBorrows();
+            } else {
+                alert(result.msg || '操作失败');
+            }
+        });
+
+        // 确认归还
+        async function confirmReturn(borrowId) {
+            if (!confirm('确认该设备已归还？')) return;
+            const result = await confirmReturn(borrowId);
+            if (result.code === 200) {
+                alert('✅ 确认归还成功');
+                loadBorrows();
+            } else {
+                alert(result.msg || '操作失败');
+            }
+        }
+
+        // 关闭弹窗
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        };
+
+        // 初始化加载
+        loadBorrows();
+    </script>
+</body>
+</html>
